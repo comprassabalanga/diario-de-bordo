@@ -112,6 +112,7 @@ main{max-width:1000px;margin:0 auto;padding:18px max(4vw,14px) 80px}
       <div style="margin-bottom:12px"><label for="lgUser">Login</label><input id="lgUser" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ex.: joaosilva"></div>
       <div style="margin-bottom:12px"><label for="lgPin">PIN</label><input id="lgPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN (4 a 6 números)"><button type="button" id="bTeclado" class="btn sm" style="margin-top:8px">Senha com letras</button></div>
       <button class="btn main" style="width:100%" id="bEntrar">Entrar</button>
+      <button type="button" class="btn bAtalho" style="width:100%;margin-top:10px">Criar atalho na tela inicial</button>
       <p id="msgLogin" role="status" style="font-weight:600;min-height:1.5em;margin:10px 0 0;color:var(--redink)"></p>
     </form>
   </section>
@@ -240,6 +241,7 @@ main{max-width:1000px;margin:0 auto;padding:18px max(4vw,14px) 80px}
   <section id="v-instalar" class="v-mot" hidden>
     <div class="sec">
       <h2>Como colocar o app no celular</h2>
+      <button type="button" class="btn main bAtalho" style="width:100%;margin-bottom:14px">Criar atalho na tela inicial</button>
       <p>O Diário de Bordo abre pelo link e fica como um ícone na tela inicial, igual a um aplicativo. Não precisa de loja nem de conta Claude.</p>
       <h3 style="font-size:20px;margin:14px 0 6px">Android (Chrome)</h3>
       <ol><li>Abra o link do app no Chrome.</li><li>Toque nos três pontinhos (⋮) no canto de cima.</li><li>Toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b> e confirme.</li></ol>
@@ -251,6 +253,14 @@ main{max-width:1000px;margin:0 auto;padding:18px max(4vw,14px) 80px}
   </section>
 </main>
 
+<div id="popAtalho" role="dialog" aria-modal="true" aria-labelledby="atT" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:70;display:flex;align-items:flex-end;justify-content:center;padding:12px">
+  <div style="background:var(--card);color:var(--ink);border-radius:18px;padding:18px;width:100%;max-width:520px;max-height:90vh;overflow:auto">
+    <h2 id="atT" style="margin:0 0 6px">Criar atalho na tela inicial</h2>
+    <p class="mut" id="atSub" style="margin:0 0 10px"></p>
+    <ol id="atPassos" style="margin:0 0 14px;padding-left:22px;line-height:1.5;font-size:17px"></ol>
+    <button type="button" class="btn main" id="atFecha" style="width:100%">Entendi</button>
+  </div>
+</div>
 <script src="supabase-config.js"></script>
 <script>(function(){var u=['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js','https://unpkg.com/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js'],i=0;function n(){if(window.supabase||i>=u.length)return;var s=document.createElement('script');s.src=u[i++];s.onerror=n;document.head.appendChild(s)}n()})()</script>
 <script>
@@ -587,6 +597,24 @@ $('#tMot').addEventListener('click',async e=>{
   }catch(err){msgMot('Não foi possível trocar o PIN. Confira a conexão.',true)}
   finally{b.disabled=false}
 });
+
+/* ---------- atalho na tela inicial ---------- */
+let atalho=null;
+const jaInstalado=()=>{try{return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch(e){return false}};
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();atalho=e});
+document.querySelectorAll('.bAtalho').forEach(b=>{if(jaInstalado())b.hidden=true});
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('.bAtalho');if(!b)return;
+  if(atalho){try{atalho.prompt();await atalho.userChoice}catch(x){}atalho=null;return}
+  const ios=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  $('#atSub').textContent=ios?'No iPhone, o atalho é criado pelo Safari:':'No Android, pelo Chrome:';
+  $('#atPassos').innerHTML=ios
+    ?'<li>Abra este link no <b>Safari</b> (não funciona dentro do WhatsApp).</li><li>Toque no botão <b>Compartilhar</b> (quadrado com seta, embaixo da tela).</li><li>Role e toque em <b>Adicionar à Tela de Início</b>.</li><li>Toque em <b>Adicionar</b>. O ícone aparece na tela inicial.</li>'
+    :'<li>Abra este link no <b>Chrome</b>.</li><li>Toque nos três pontinhos (⋮) no canto de cima.</li><li>Toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.</li><li>Confirme. O ícone aparece na tela inicial.</li>';
+  $('#popAtalho').hidden=false;
+});
+$('#atFecha').onclick=()=>{$('#popAtalho').hidden=true};
+$('#popAtalho').onclick=e=>{if(e.target===$('#popAtalho'))$('#popAtalho').hidden=true};
 
 /* ---------- rotas ---------- */
 const VISTAS=['login','motorista','gestao','instalar'];
