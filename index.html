@@ -107,9 +107,9 @@ main{max-width:1000px;margin:0 auto;padding:18px max(4vw,14px) 80px}
   <section id="v-login" class="v-mot" hidden>
     <form id="fLogin" class="sec" autocomplete="on">
       <h2>Entrar</h2>
-      <p class="mut">Motorista: use o login e o PIN que a gestão cadastrou. Gestão: use seu e-mail e senha.</p>
+      <p class="mut">Motorista: use o login e o PIN que a gestão cadastrou. Gestão: use seu nome (ou e-mail) e a senha.</p>
       <div style="margin-bottom:12px"><label for="lgUser">Login</label><input id="lgUser" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ex.: joaosilva"></div>
-      <div style="margin-bottom:12px"><label for="lgPin">PIN</label><input id="lgPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="4 a 6 números"></div>
+      <div style="margin-bottom:12px"><label for="lgPin">PIN</label><input id="lgPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN (4 a 6 números)"><button type="button" id="bTeclado" class="btn sm" style="margin-top:8px">Senha com letras</button></div>
       <button class="btn main" style="width:100%" id="bEntrar">Entrar</button>
       <p id="msgLogin" role="status" style="font-weight:600;min-height:1.5em;margin:10px 0 0;color:var(--redink)"></p>
     </form>
@@ -222,6 +222,16 @@ main{max-width:1000px;margin:0 auto;padding:18px max(4vw,14px) 80px}
       <p id="msgMot" class="mut" role="status"></p>
       <div class="scroll"><table><thead><tr><th>Motorista</th><th>Empresa</th><th>Login</th><th>PIN</th><th>Trocar PIN</th></tr></thead><tbody id="tMot"></tbody></table></div>
     </div>
+
+    <div class="sec"><h2>Gestores</h2>
+      <p class="mut">Quem pode entrar na Gestão. O gestor entra com o nome e a senha definidos aqui.</p>
+      <form id="fGest" class="row" autocomplete="off">
+        <div><label for="gNome">Nome (login)</label><input id="gNome" autocapitalize="none" spellcheck="false" placeholder="ex.: wagner"></div>
+        <div><label for="gSenha">Senha</label><input id="gSenha" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="mínimo 4 caracteres"></div>
+        <div><button class="btn main" style="width:100%" id="bGest">Cadastrar gestor</button></div>
+      </form>
+      <p id="msgGest" class="mut" role="status"></p>
+      <div class="scroll"><table><thead><tr><th>Gestor</th></tr></thead><tbody id="tGest"></tbody></table></div>
   </section>
 
   <section id="v-instalar" class="v-mot" hidden>
@@ -589,16 +599,48 @@ setInterval(()=>{redesenha();flush()},30000);
 const UI=()=>{$('#t-motorista').hidden=!S.me;$('#t-gestao').hidden=!S.canEdit;$('#bSair').hidden=!S.me;route();redesenha()};
 
 /* ---------- login / sair ---------- */
-$('#lgUser').addEventListener('input',e=>{$('#lgPin').inputMode=e.target.value.includes('@')?'text':'numeric';$('#lgPin').placeholder=e.target.value.includes('@')?'senha':'4 a 6 números'});
+let tecladoTxt=false;
+const aplicaTeclado=()=>{const em=$('#lgUser').value.includes('@')||tecladoTxt;$('#lgPin').inputMode=em?'text':'numeric';$('#lgPin').placeholder=em?'senha':'PIN (4 a 6 números)';$('#bTeclado').textContent=tecladoTxt?'Teclado numérico':'Senha com letras'};
+$('#lgUser').addEventListener('input',aplicaTeclado);
+$('#bTeclado').onclick=()=>{tecladoTxt=!tecladoTxt;aplicaTeclado();$('#lgPin').blur();$('#lgPin').focus()};
 $('#fLogin').onsubmit=async e=>{
   e.preventDefault();const m=$('#msgLogin');m.textContent='';
   const u=$('#lgUser').value.trim(),p=$('#lgPin').value;
   if(!u||!p){m.textContent='Informe o login e o PIN.';return}
   if(!S.sb){m.textContent='O app ainda não está configurado.';return}
   $('#bEntrar').disabled=true;
-  try{ok(await comTempo(S.sb.auth.signInWithPassword({email:emailDe(u),password:senhaDe(u,p)}),15000));$('#lgPin').value=''}
+  try{
+    const pw=senhaDe(u,p);
+    let r=await comTempo(S.sb.auth.signInWithPassword({email:emailDe(u),password:pw}),15000);
+    if(r.error&&!String(u).includes('@')&&/invalid/i.test(String(r.error.message||'')))r=await comTempo(S.sb.auth.signInWithPassword({email:'gestor.'+slug(u)+DOMINIO,password:pw}),15000);
+    ok(r);$('#lgPin').value=''}
   catch(err){const t=String(err&&err.message||'');m.textContent=/fetch|network|tempo/i.test(t)?'Sem internet. Tente de novo com sinal.':(err&&err.status===429)||/rate/i.test(t)?'Muitas tentativas. Espere alguns minutos.':'Login ou PIN incorreto.'}
   finally{$('#bEntrar').disabled=false}
+};
+async function carregaGest(){
+  try{const r=ok(await S.sb.from('gestores').select('user_id,nome').order('nome'));
+    $('#tGest').innerHTML=(r.data||[]).map(g=>`<tr><td>${esc(g.nome||'(sem nome)')}</td></tr>`).join('')||'<tr><td class="mut">Nenhum gestor.</td></tr>'}catch(e){}
+}
+$('#fGest').onsubmit=async e=>{
+  e.preventDefault();
+  const msg=(t,err)=>{const m=$('#msgGest');m.textContent=t||'';m.style.color=err?'var(--redink)':'var(--ok)'};
+  const nome=$('#gNome').value.trim(),login=slug(nome),senha=$('#gSenha').value;
+  if(login.length<3)return msg('O nome precisa ter pelo menos 3 letras ou números (sem espaço ou acento).',true);
+  if(senha.length<4)return msg('A senha precisa ter pelo menos 4 caracteres.',true);
+  $('#bGest').disabled=true;msg('Cadastrando…');
+  try{
+    const uid=await comContaAuxiliar(async a=>{
+      const r=await a.auth.signUp({email:'gestor.'+login+DOMINIO,password:PREFIXO+senha});
+      if(r.error)throw r.error;
+      if(!r.data.user||(r.data.user.identities&&!r.data.user.identities.length)){const x=new Error('já existe');x.code='user_already_exists';throw x}
+      return r.data.user.id});
+    ok(await comTempo(S.sb.from('gestores').insert({user_id:uid,nome}),15000));
+    $('#gNome').value='';$('#gSenha').value='';
+    msg('Gestor '+nome+' cadastrado. Entra com o nome "'+login+'" e a senha definida.');carregaGest();
+  }catch(err){
+    const t=String(err&&err.message||'');
+    msg(err&&err.code==='user_already_exists'||/already|registered/i.test(t)?'Já existe gestor com esse nome.':/fetch|network|tempo/i.test(t)?'Sem internet. Tente de novo.':'Não foi possível cadastrar: '+t,true)}
+  finally{$('#bGest').disabled=false}
 };
 $('#bSair').onclick=()=>{if(S.sb)S.sb.auth.signOut({scope:'local'})};
 
@@ -666,6 +708,7 @@ async function entra(u){
   try{const g=ok(await S.sb.from('gestores').select('user_id').eq('user_id',u.id).maybeSingle());S.canEdit=!!g.data;lsSet('bordo.gestor.'+u.id,S.canEdit?'1':'0')}
   catch(e){S.canEdit=lsGet('bordo.gestor.'+u.id)==='1'}
   carregaOutbox();
+  if(S.canEdit)carregaGest();
   if(S.canEdit&&(!location.hash||location.hash==='#login'||location.hash==='#motorista'))location.hash='gestao';
   else if(!S.canEdit&&location.hash!=='#instalar')location.hash='motorista';
   UI();
