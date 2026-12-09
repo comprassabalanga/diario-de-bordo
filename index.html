@@ -144,13 +144,6 @@ main{max-width:1000px;margin:0 auto;padding:18px max(4vw,14px) 80px}
         <input type="datetime-local" id="horaOutro" hidden aria-label="Horário do registro">
       </div>
       <p id="msg" role="status" style="font-weight:600;min-height:1.5em;margin:0 0 10px"></p>
-      <div id="pop" role="dialog" aria-modal="true" aria-labelledby="popT" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;display:flex;align-items:flex-end;justify-content:center;padding:12px">
-        <div style="background:var(--card);color:var(--ink);border-radius:18px;padding:16px;width:100%;max-width:520px">
-          <h2 id="popT" style="margin:0 0 12px">Mudar situação</h2>
-          <div class="acoes" id="popAcoes"></div>
-          <button type="button" class="btn" id="popFecha" style="width:100%;margin-top:4px">Cancelar</button>
-        </div>
-      </div>
 
       <div class="sec">
         <h2>Jornada de hoje</h2>
@@ -253,6 +246,17 @@ main{max-width:1000px;margin:0 auto;padding:18px max(4vw,14px) 80px}
   </section>
 </main>
 
+<div id="popConf" role="dialog" aria-modal="true" aria-labelledby="cfT" hidden style="position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.6);z-index:80;display:flex;align-items:center;justify-content:center;padding:16px">
+  <div style="background:#fff;color:#111;border-radius:18px;padding:20px;width:100%;max-width:420px;box-shadow:0 10px 40px rgba(0,0,0,.4);text-align:center;font-family:Barlow,sans-serif">
+    <p id="cfSub" style="margin:0 0 4px;font-size:16px;color:#555">Mudar situação para</p>
+    <h2 id="cfT" style="margin:0 0 6px;font:700 40px 'Barlow Condensed',sans-serif;color:#111"></h2>
+    <p id="cfHora" style="margin:0 0 16px;font-size:16px;color:#555"></p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <button type="button" id="cfNao" style="min-height:56px;border-radius:12px;border:2px solid #c9ced3;background:#fff;color:#111;font:700 20px 'Barlow Condensed',sans-serif">Cancelar</button>
+      <button type="button" id="cfSim" style="min-height:56px;border-radius:12px;border:2px solid #0b5d5d;background:#0b5d5d;color:#fff;font:700 20px 'Barlow Condensed',sans-serif">Confirmar</button>
+    </div>
+  </div>
+</div>
 <div id="popAtalho" role="dialog" aria-modal="true" aria-labelledby="atT" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:70;display:flex;align-items:flex-end;justify-content:center;padding:12px">
   <div style="background:var(--card);color:var(--ink);border-radius:18px;padding:18px;width:100%;max-width:520px;max-height:90vh;overflow:auto">
     <h2 id="atT" style="margin:0 0 6px">Criar atalho na tela inicial</h2>
@@ -420,8 +424,8 @@ function drawMot(){
   $('#alertasAgora').innerHTML=al.map(a=>`<div class="alerta ${a[0]}">${esc(a[1])}</div>`).join('');
   $('#iniBox').hidden=!!aberta;
   if(!$('#placa').value)$('#placa').value=lsGet('bordo.placa')||'';
-  $('#popAcoes').innerHTML=aberta?ACOES.map(([t,n,s])=>`<button type="button" class="ac" data-t="${t}" aria-pressed="${aberta.estado===t}">${n}<small>${s}</small></button>`).join(''):'';
-  $('#acoes').innerHTML=aberta?`<button type="button" class="ac full mud" data-t="mudar">Mudar situação<small>agora: ${esc((EST[aberta.estado]||EST.inicio)[0])}</small></button><button type="button" class="ac full fim" data-t="fim">Encerrar jornada</button>`
+  S.estadoAtual=aberta?aberta.estado:null;
+  $('#acoes').innerHTML=aberta?ACOES.map(([t,n,s])=>`<button type="button" class="ac" data-t="${t}" aria-pressed="${aberta.estado===t}">${n}<small>${s}</small></button>`).join('')+`<button type="button" class="ac full fim" data-t="fim">Encerrar jornada</button>`
     :`<button type="button" class="ac full ini" data-t="inicio">Iniciar jornada</button>`;
   // linha do dia
   const hoje=ymd(agora),evs=meusEv().filter(e=>e.em&&(ymd(pd(e.em))===hoje||(aberta&&e.em>=aberta.inicio))).sort((a,b)=>b.em.localeCompare(a.em));
@@ -450,14 +454,22 @@ async function flush(){
   catch(e){aviso(S.outbox.length+' registro(s) guardado(s) no celular, aguardando sinal para enviar.',true)}
   finally{enviando=false;if(S.me)drawMot()}
 }
-const abrePop=()=>{$('#pop').hidden=false};
-const fechaPop=()=>{$('#pop').hidden=true};
-$('#popFecha').onclick=fechaPop;
-$('#pop').onclick=e=>{if(e.target===$('#pop'))fechaPop()};
-addEventListener('keydown',e=>{if(e.key==='Escape')fechaPop()});
+let pendente=null;
+const fechaConf=()=>{$('#popConf').hidden=true;pendente=null};
+$('#cfNao').onclick=fechaConf;
+$('#popConf').onclick=e=>{if(e.target===$('#popConf'))fechaConf()};
+addEventListener('keydown',e=>{if(e.key==='Escape')fechaConf()});
+$('#cfSim').onclick=()=>{const b=pendente;fechaConf();if(b)registra(b)};
 const onAcao=e=>{
   const b=e.target.closest('[data-t]');if(!b)return;const t=b.dataset.t;
-  if(t==='mudar'){abrePop();return}
+  if(EST[t]&&t!=='inicio'&&t!=='fim'){
+    if(S.estadoAtual===t)return msg('Você já está em '+EST[t][0]+'.',true);
+    let h=new Date();if($('#chkOutro').checked){const v=pd($('#horaOutro').value);if(!v)return msg('Informe o horário.',true);if(v>new Date())return msg('O horário não pode ser no futuro.',true);h=v}
+    pendente=b;$('#cfT').textContent=ACOES.find(a=>a[0]===t)[1];$('#cfHora').textContent='às '+hm(h)+($('#chkOutro').checked?' (horário informado)':'');$('#popConf').hidden=false;return}
+  registra(b)
+};
+const registra=b=>{
+  const t=b.dataset.t;
   let em=new Date(),manual=false;
   if($('#chkOutro').checked){const v=pd($('#horaOutro').value);if(!v)return msg('Informe o horário.',true);if(v>new Date())return msg('O horário não pode ser no futuro.',true);em=v;manual=true}
   const data={t,em:em.toISOString(),motorista:meuMot(),manual,criadoEm:new Date().toISOString(),autor:S.me};
@@ -470,7 +482,6 @@ const onAcao=e=>{
   drawMot();flush();
 };
 $('#acoes').onclick=onAcao;
-$('#popAcoes').onclick=e=>{fechaPop();onAcao(e)};
 $('#chkOutro').onchange=e=>{$('#horaOutro').hidden=!e.target.checked;if(e.target.checked){$('#horaOutro').value=ymdhm(new Date());$('#horaOutro').max=ymdhm(new Date())}};
 $('#bDesfaz').onclick=()=>{
   const last=meusEv().sort((a,b)=>String(b.criadoEm).localeCompare(String(a.criadoEm)))[0];if(!last)return;
