@@ -3,7 +3,6 @@
 const VERSAO = 'bordo-v3';
 const ARQUIVOS = [
   './', './index.html', './supabase-config.js', './manifest.webmanifest',
-  './icon-192.png', './icon-512.png', './apple-touch-icon.png'
 ,  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js'
 ];
 
