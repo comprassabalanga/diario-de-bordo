@@ -239,7 +239,7 @@ main{max-width:1000px;margin:0 auto;padding:18px max(4vw,14px) 80px}
 </main>
 
 <script src="supabase-config.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>(function(){var u=['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js','https://unpkg.com/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js'],i=0;function n(){if(window.supabase||i>=u.length)return;var s=document.createElement('script');s.src=u[i++];s.onerror=n;document.head.appendChild(s)}n()})()</script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -677,9 +677,14 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.me&&Dat
 (function(){
   UI();
   if(!CFG.url||!CFG.anonKey||/COLE/.test(CFG.url)||/COLE/.test(CFG.anonKey)){aviso('O app ainda não foi configurado: preencha o arquivo supabase-config.js (veja o README).');return}
+  let tent=0;
+  (function ini(){
+  if(!window.supabase){if(++tent<60){setTimeout(ini,500);if(tent===12)aviso('Carregando… se demorar, confira a internet do aparelho.')}else aviso('Não foi possível carregar o app. Confira a internet e recarregue a página.');return}
+  if(tent>=12)aviso('');
   S.sb=window.supabase.createClient(CFG.url,CFG.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
   let ultimo;
   S.sb.auth.onAuthStateChange((ev,session)=>{const u=session&&session.user||null,id=u?u.id:null;if(id===ultimo)return;ultimo=id;setTimeout(()=>entra(u),0)});
+  })();
 })();
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 }
