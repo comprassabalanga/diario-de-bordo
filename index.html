@@ -86,6 +86,7 @@ main{max-width:1000px;margin:0 auto;padding:18px max(4vw,14px) 80px}
   .ac[aria-pressed=true] small{color:#cfd5db}
   :root[data-theme=dark] .ac[aria-pressed=true]{background:#eceef0;color:#121417;border-color:#eceef0}
   @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .ac[aria-pressed=true]{background:#eceef0;color:#121417;border-color:#eceef0}}
+  .ac.mud{background:var(--road);border-color:var(--road);color:#fff;min-height:96px;font-size:28px}.ac.mud small{color:#cfd5db;font-size:15px}
   .ac.full{grid-column:1/-1}.ac.fim{background:var(--red);border-color:var(--red);color:#fff;min-height:64px}
   .ac.ini{background:var(--red);border-color:var(--red);color:#fff;min-height:96px;font-size:28px}
   .outro{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0 14px}
@@ -142,6 +143,13 @@ main{max-width:1000px;margin:0 auto;padding:18px max(4vw,14px) 80px}
         <input type="datetime-local" id="horaOutro" hidden aria-label="Horário do registro">
       </div>
       <p id="msg" role="status" style="font-weight:600;min-height:1.5em;margin:0 0 10px"></p>
+      <div id="pop" role="dialog" aria-modal="true" aria-labelledby="popT" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;display:flex;align-items:flex-end;justify-content:center;padding:12px">
+        <div style="background:var(--card);color:var(--ink);border-radius:18px;padding:16px;width:100%;max-width:520px">
+          <h2 id="popT" style="margin:0 0 12px">Mudar situação</h2>
+          <div class="acoes" id="popAcoes"></div>
+          <button type="button" class="btn" id="popFecha" style="width:100%;margin-top:4px">Cancelar</button>
+        </div>
+      </div>
 
       <div class="sec">
         <h2>Jornada de hoje</h2>
@@ -149,11 +157,6 @@ main{max-width:1000px;margin:0 auto;padding:18px max(4vw,14px) 80px}
         <button class="btn sm" id="bDesfaz" type="button" style="margin-top:10px" hidden>Desfazer o último registro</button>
       </div>
 
-      <div class="sec">
-        <h2>Minha semana</h2>
-        <div class="kv" id="semana"></div>
-        <ul class="al" id="meusAlertas"></ul>
-      </div>
     </div>
   </section>
 
@@ -407,20 +410,14 @@ function drawMot(){
   $('#alertasAgora').innerHTML=al.map(a=>`<div class="alerta ${a[0]}">${esc(a[1])}</div>`).join('');
   $('#iniBox').hidden=!!aberta;
   if(!$('#placa').value)$('#placa').value=lsGet('bordo.placa')||'';
-  $('#acoes').innerHTML=aberta?ACOES.map(([t,n,s])=>`<button type="button" class="ac" data-t="${t}" aria-pressed="${aberta.estado===t}">${n}<small>${s}</small></button>`).join('')+`<button type="button" class="ac full fim" data-t="fim">Encerrar jornada</button>`
+  $('#popAcoes').innerHTML=aberta?ACOES.map(([t,n,s])=>`<button type="button" class="ac" data-t="${t}" aria-pressed="${aberta.estado===t}">${n}<small>${s}</small></button>`).join(''):'';
+  $('#acoes').innerHTML=aberta?`<button type="button" class="ac full mud" data-t="mudar">Mudar situação<small>agora: ${esc((EST[aberta.estado]||EST.inicio)[0])}</small></button><button type="button" class="ac full fim" data-t="fim">Encerrar jornada</button>`
     :`<button type="button" class="ac full ini" data-t="inicio">Iniciar jornada</button>`;
   // linha do dia
   const hoje=ymd(agora),evs=meusEv().filter(e=>e.em&&(ymd(pd(e.em))===hoje||(aberta&&e.em>=aberta.inicio))).sort((a,b)=>b.em.localeCompare(a.em));
   $('#linha').innerHTML=evs.length?evs.map(e=>`<li><time>${hm(e.em)}</time><span>${esc(e.t==='inicio'?'Início da jornada':e.t==='fim'?'Fim da jornada':EST[e.t][0])}${e.placa?' · '+esc(e.placa):''}${e.km!=null?' · km '+esc(e.km):''}${e.manual?' <span class="tag">horário informado</span>':''}</span>${e.pend?'<span class="pend">a enviar</span>':'<span></span>'}</li>`).join(''):'<li><span></span><span class="mut">Nenhum registro hoje.</span><span></span></li>';
   const last=meusEv().sort((a,b)=>String(b.criadoEm).localeCompare(String(a.criadoEm)))[0];
   $('#bDesfaz').hidden=!last||(agora-pd(last.criadoEm))>30*6e4;
-  // semana e alertas
-  const an=analisar(js),seg=segunda(hoje),ws=semanas(an).find(w=>w.semana===seg);
-  const sem=an.filter(r=>r.tipo==='Trabalho'&&segunda(r.data)===seg);
-  $('#semana').innerHTML=[['Horas na semana',fmtH(ws?ws.horas:0)+' / '+limiteSem(seg)+'h'],['Jornadas',String(sem.length)],['Repousos de 24h',(ws?ws.repousos:0)+' de '+(somaDias(seg,6)>=INICIO_5X2?2:1)],['Hora extra',fmtH(d3sum(sem,r=>r.extra||0))]].map(([a,b])=>`<div><span>${a}</span><b>${esc(b)}</b></div>`).join('');
-  const lim=ymd(new Date(agora-14*864e5));
-  const meus=an.filter(r=>r.data>=lim).flatMap(r=>r.alertas.map(a=>Object.assign({data:r.data},a)));
-  $('#meusAlertas').innerHTML=meus.length?meus.slice(0,8).map(a=>`<li><span class="${a.nivel==='Violação'?'v':'a'}">${esc(a.regra)}</span> · ${esc(fD(a.data))}: ${esc(a.detalhe)}</li>`).join(''):'<li class="mut">Nenhum alerta nos últimos 14 dias.</li>';
 }
 const d3sum=(a,f)=>a.reduce((s,x)=>s+(f(x)||0),0);
 const meter=(n,t,f,c)=>`<div class="meter ${c}"><span><b style="font-weight:600">${esc(n)}</b><span>${esc(t)}</span></span><i><b style="width:${Math.max(0,Math.min(100,f*100)).toFixed(0)}%"></b></i></div>`;
@@ -443,8 +440,14 @@ async function flush(){
   catch(e){aviso(S.outbox.length+' registro(s) guardado(s) no celular, aguardando sinal para enviar.',true)}
   finally{enviando=false;if(S.me)drawMot()}
 }
-$('#acoes').onclick=e=>{
+const abrePop=()=>{$('#pop').hidden=false};
+const fechaPop=()=>{$('#pop').hidden=true};
+$('#popFecha').onclick=fechaPop;
+$('#pop').onclick=e=>{if(e.target===$('#pop'))fechaPop()};
+addEventListener('keydown',e=>{if(e.key==='Escape')fechaPop()});
+const onAcao=e=>{
   const b=e.target.closest('[data-t]');if(!b)return;const t=b.dataset.t;
+  if(t==='mudar'){abrePop();return}
   let em=new Date(),manual=false;
   if($('#chkOutro').checked){const v=pd($('#horaOutro').value);if(!v)return msg('Informe o horário.',true);if(v>new Date())return msg('O horário não pode ser no futuro.',true);em=v;manual=true}
   const data={t,em:em.toISOString(),motorista:meuMot(),manual,criadoEm:new Date().toISOString(),autor:S.me};
@@ -456,6 +459,8 @@ $('#acoes').onclick=e=>{
   msg((t==='inicio'?'Jornada iniciada':t==='fim'?'Jornada encerrada':EST[t][0])+' às '+hm(em)+'.');
   drawMot();flush();
 };
+$('#acoes').onclick=onAcao;
+$('#popAcoes').onclick=e=>{fechaPop();onAcao(e)};
 $('#chkOutro').onchange=e=>{$('#horaOutro').hidden=!e.target.checked;if(e.target.checked){$('#horaOutro').value=ymdhm(new Date());$('#horaOutro').max=ymdhm(new Date())}};
 $('#bDesfaz').onclick=()=>{
   const last=meusEv().sort((a,b)=>String(b.criadoEm).localeCompare(String(a.criadoEm)))[0];if(!last)return;
