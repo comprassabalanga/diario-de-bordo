@@ -242,7 +242,7 @@ main{max-width:1000px;margin:0 auto;padding:18px max(4vw,14px) 80px}
 <script>window.addEventListener('error',function(e){try{var d=document.getElementById('dbg')||document.body.insertBefore(document.createElement('div'),document.body.firstChild);d.id='dbg';d.style.cssText='background:#fde68a;color:#000;padding:8px;font:12px monospace;word-break:break-all';d.textContent+=(e.message||('falha ao carregar '+(e.target&&(e.target.src||e.target.href))))+' @'+(e.lineno||'')+'; '}catch(x){}},true);</script>
 <script>(function(){var u=['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js','https://unpkg.com/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js'],i=0;function n(){if(window.supabase||i>=u.length)return;var s=document.createElement('script');s.src=u[i++];s.onerror=n;document.head.appendChild(s)}n()})()</script>
 <script>
-{
+(function(){
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const H=36e5,L={normal:8,direcaoMin:330,interH:11,dsrH:35,tol:30,ref6:60,ref4:15};
@@ -688,7 +688,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.me&&Dat
   })();
 })();
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
-}
+})();
 </script>
 </body>
 </html>
