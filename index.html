@@ -451,7 +451,9 @@ async function flush(){
       else{ok(await comTempo(S.sb.from('eventos').upsert(rowEv(o.id,o.data))));S.ev[S.me]=[...(S.ev[S.me]||[]).filter(x=>x.id!==o.id),Object.assign({id:o.id},o.data)]}
       S.outbox.shift();salvaOutbox()}
     aviso('')}
-  catch(e){aviso(S.outbox.length+' registro(s) guardado(s) no celular, aguardando sinal para enviar.',true)}
+  catch(e){
+    if(e&&(e.status===401||/jwt/i.test(String(e.message||'')))&&navigator.onLine!==false){lsSet('bordo.user','');try{S.sb.auth.signOut({scope:'local'}).catch(()=>{})}catch(_){}entra(null);return}
+    aviso(S.outbox.length+' registro(s) guardado(s) no celular, aguardando sinal para enviar.',true)}
   finally{enviando=false;if(S.me)drawMot()}
 }
 let pendente=null;
@@ -686,7 +688,7 @@ $('#fGest').onsubmit=async e=>{
     msg(err&&err.code==='user_already_exists'||/already|registered/i.test(t)?'Já existe gestor com esse nome.':/fetch|network|tempo/i.test(t)?'Sem internet. Tente de novo.':'Não foi possível cadastrar: '+t,true)}
   finally{$('#bGest').disabled=false}
 };
-$('#bSair').onclick=()=>{if(S.sb)S.sb.auth.signOut({scope:'local'})};
+$('#bSair').onclick=()=>{lsSet('bordo.user','');if(S.sb){try{S.sb.auth.signOut({scope:'local'}).catch(()=>{})}catch(e){}}entra(null)};
 
 /* ---------- conexão (Supabase) ---------- */
 const corte=()=>new Date(Date.now()-75*864e5).toISOString();
@@ -748,18 +750,19 @@ function limpaEstado(){
 async function entra(u){
   limpaEstado();
   if(!u){S.me=null;S.canEdit=false;aviso('');UI();return}
-  S.me=u.id;
-  try{const g=ok(await S.sb.from('gestores').select('user_id').eq('user_id',u.id).maybeSingle());S.canEdit=!!g.data;lsSet('bordo.gestor.'+u.id,S.canEdit?'1':'0')}
+  S.me=u.id;lsSet('bordo.user',u.id);aviso('');
+  try{const g=ok(await comTempo(S.sb.from('gestores').select('user_id').eq('user_id',u.id).maybeSingle(),1500));S.canEdit=!!g.data;lsSet('bordo.gestor.'+u.id,S.canEdit?'1':'0')}
   catch(e){S.canEdit=lsGet('bordo.gestor.'+u.id)==='1'}
   carregaOutbox();
   if(S.canEdit)carregaGest();
   if(S.canEdit&&(!location.hash||location.hash==='#login'||location.hash==='#motorista'))location.hash='gestao';
   else if(!S.canEdit&&location.hash!=='#instalar')location.hash='motorista';
   UI();
+  if(!S.canEdit){try{const c=JSON.parse(lsGet(cacheKey())||'null');if(c&&!S.mots.length){S.vinc=c.vinc||{};S.mots=c.mots||[];S.ev[S.me]=c.ev||[];S.cfg=c.cfg||S.cfg;redesenha()}}catch(_){}}
   await carregaTudo();ouveRealtime();flush();
 }
-setInterval(()=>{if(S.me&&Date.now()-S.ultimaCarga>(S.canEdit?180000:120000))carregaTudo()},30000);
-addEventListener('online',()=>{if(S.me)carregaTudo()});
+setInterval(()=>{if(S.me&&Date.now()-S.ultimaCarga>(S.canEdit?180000:120000))carregaTudo();if(S.me&&S.outbox.length)flush()},30000);
+addEventListener('online',()=>{if(S.me){carregaTudo();flush()}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.me&&Date.now()-S.ultimaCarga>60000){carregaTudo();flush()}});
 (function(){
   UI();
@@ -769,8 +772,14 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.me&&Dat
   if(!window.supabase){if(++tent<60){setTimeout(ini,500);if(tent===12)aviso('Carregando… se demorar, confira a internet do aparelho.')}else aviso('Não foi possível carregar o app. Confira a internet e recarregue a página.');return}
   if(tent>=12)aviso('');
   S.sb=window.supabase.createClient(CFG.url,CFG.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
-  let ultimo;
-  S.sb.auth.onAuthStateChange((ev,session)=>{const u=session&&session.user||null,id=u?u.id:null;if(id===ultimo)return;ultimo=id;setTimeout(()=>entra(u),0)});
+  let ultimo,temReal=false;
+  const lembrado=lsGet('bordo.user');
+  const servidorOk=async()=>{try{const c=new AbortController(),t=setTimeout(()=>c.abort(),6000);const r=await fetch(CFG.url+'/auth/v1/settings',{headers:{apikey:CFG.anonKey},signal:c.signal});clearTimeout(t);return r.ok}catch(e){return false}};
+  if(lembrado){aviso('Abrindo…');setTimeout(()=>{if(!temReal&&!S.me&&lsGet('bordo.user')){aviso('');entra({id:lembrado})}else if(!S.me)aviso('')},1200)}
+  S.sb.auth.onAuthStateChange((ev,session)=>{const u=session&&session.user||null,id=u?u.id:null;
+    if(u)temReal=true;
+    if(!u&&lsGet('bordo.user')){servidorOk().then(vivo=>{if(vivo){lsSet('bordo.user','');ultimo=null;aviso('');entra(null)}});return}
+    if(id===ultimo)return;ultimo=id;setTimeout(()=>entra(u),0)});
   })();
 })();
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
